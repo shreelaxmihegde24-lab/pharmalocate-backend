@@ -2,8 +2,6 @@ const express = require('express');
 const router = express.Router();
 const Reservation = require('../models/Reservation');
 const Inventory = require('../models/Inventory');
-const Pharmacy = require('../models/Pharmacy');
-const Medicine = require('../models/Medicine');
 
 // POST /api/reservations - Create a new medicine reservation
 router.post('/', async (req, res) => {
@@ -14,7 +12,6 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ error: 'patientName, patientPhone, pharmacyId, and medicineId are required.' });
     }
 
-    // 1. Check if the pharmacy actually has the medicine in stock
     const inventoryItem = await Inventory.findOne({
       pharmacy: pharmacyId,
       medicine: medicineId
@@ -24,13 +21,15 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ error: 'Selected medicine is currently out of stock at this pharmacy.' });
     }
 
-    // 2. Create the reservation (valid for 2 hours)
+    const pickupCode = `PL-${Math.floor(1000 + Math.random() * 9000)}`;
+
     const reservation = await Reservation.create({
       patientName,
       patientPhone,
       pharmacy: pharmacyId,
       medicine: medicineId,
-      quantity
+      quantity,
+      pickupCode
     });
 
     const populatedReservation = await Reservation.findById(reservation._id)
@@ -38,7 +37,8 @@ router.post('/', async (req, res) => {
       .populate('medicine', 'brandName genericName strength');
 
     res.status(201).json({
-      message: 'Medicine reserved successfully for 2 hours.',
+      message: `Medicine reserved successfully! Pickup Code: ${pickupCode}`,
+      pickupCode,
       reservation: populatedReservation
     });
   } catch (error) {
@@ -61,7 +61,8 @@ router.get('/', async (req, res) => {
     res.status(500).json({ error: 'Failed to fetch reservations.' });
   }
 });
-// PATCH /api/reservations/:id/status - Update reservation status (picked_up, confirmed, cancelled)
+
+// PATCH /api/reservations/:id/status - Update reservation status
 router.patch('/:id/status', async (req, res) => {
   try {
     const { status } = req.body;

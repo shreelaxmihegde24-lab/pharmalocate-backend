@@ -551,8 +551,14 @@
       const data = await res.json();
       if (res.ok) {
         closeModal();
+        const r = data.reservation;
+        const code = r.pickupCode || data.pickupCode || 'PL-0000';
+        const medTitle = r.medicine ? r.medicine.brandName : 'Medicine';
+        const pharmTitle = r.pharmacy ? r.pharmacy.name : 'Pharmacy';
+        const expTime = new Date(r.expiresAt).toLocaleTimeString();
         statusEl.className = 'status-msg ok';
-        statusEl.textContent = `Reserved! Hold expires at ${new Date(data.reservation.expiresAt).toLocaleTimeString()}.`;
+        statusEl.textContent = `Reserved! Pickup Code: ${code} • Hold expires at ${expTime}.`;
+        alert(`PICKUP ALERT — Reservation Confirmed!\n\nPickup Code: ${code}\nMedicine: ${medTitle} (Qty: ${r.quantity})\nPharmacy: ${pharmTitle}\nValid Until: ${expTime}\n\nShow this code at the pharmacy counter for pickup.`);
       } else {
         alert(data.error);
       }
@@ -570,6 +576,7 @@
           <div class="card">
             <div>
               <span class="badge ${r.status}">${r.status}</span>
+              <span class="badge in_stock" style="margin-left:0.4rem;">Pickup Code: ${r.pickupCode || 'N/A'}</span>
               <h3 style="margin-top:0.4rem;">${r.medicine ? r.medicine.brandName : 'Medicine'} (Qty: ${r.quantity})</h3>
               <p class="meta">Pharmacy: ${r.pharmacy ? r.pharmacy.name : ''} • Expires: ${new Date(r.expiresAt).toLocaleTimeString()}</p>
             </div>
@@ -721,6 +728,7 @@
           <div class="card">
             <div>
               <span class="badge ${r.status}">${r.status}</span>
+              <span class="badge in_stock" style="margin-left:0.4rem;">Code: ${r.pickupCode || 'N/A'}</span>
               <h3 style="margin-top:0.4rem;">${r.medicine ? r.medicine.brandName : 'Medicine'} — Qty: ${r.quantity}</h3>
               <p class="meta">Patient: ${r.patientName} (${r.patientPhone})</p>
             </div>

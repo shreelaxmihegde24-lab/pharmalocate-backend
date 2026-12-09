@@ -1,30 +1,14 @@
 const mongoose = require('mongoose');
 
 const reservationSchema = new mongoose.Schema({
-  patientName: {
+  patientName: { type: String, required: true, trim: true },
+  patientPhone: { type: String, required: true, trim: true },
+  pharmacy: { type: mongoose.Schema.Types.ObjectId, ref: 'Pharmacy', required: true },
+  medicine: { type: mongoose.Schema.Types.ObjectId, ref: 'Medicine', required: true },
+  quantity: { type: Number, default: 1, min: 1 },
+  pickupCode: {
     type: String,
-    required: true,
-    trim: true
-  },
-  patientPhone: {
-    type: String,
-    required: true,
-    trim: true
-  },
-  pharmacy: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'Pharmacy',
-    required: true
-  },
-  medicine: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'Medicine',
-    required: true
-  },
-  quantity: {
-    type: Number,
-    default: 1,
-    min: 1
+    default: () => `PL-${Math.floor(1000 + Math.random() * 9000)}`
   },
   status: {
     type: String,
@@ -33,7 +17,7 @@ const reservationSchema = new mongoose.Schema({
   },
   expiresAt: {
     type: Date,
-    default: () => new Date(Date.now() + 2 * 60 * 60 * 1000) // Holds reservation for 2 hours
+    default: () => new Date(Date.now() + 2 * 60 * 60 * 1000)
   }
 }, { timestamps: true });
 
