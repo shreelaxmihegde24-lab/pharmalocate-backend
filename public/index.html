@@ -417,7 +417,7 @@
         statusEl.textContent = `OTP sent! (Demo Code: ${data.demoOtp} — also logged in Terminal)`;
       } else {
         statusEl.className = 'status-msg err';
-        statusEl.textContent = data.error;
+        statusEl.textContent = data.error || data.message || 'Action failed';
       }
     }
 
@@ -438,7 +438,7 @@
         initApp();
       } else {
         statusEl.className = 'status-msg err';
-        statusEl.textContent = data.error;
+        statusEl.textContent = data.error || data.message || 'Action failed';
       }
     }
 
@@ -467,7 +467,7 @@
         initApp();
       } else {
         statusEl.className = 'status-msg err';
-        statusEl.textContent = data.error;
+        statusEl.textContent = data.error || data.message || 'Action failed';
       }
     }
 

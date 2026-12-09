@@ -1,30 +1,42 @@
 const express = require('express');
 const router = express.Router();
 const User = require('../models/User');
+const Pharmacy = require('../models/Pharmacy');
 
 router.post('/register', async (req, res) => {
   try {
     const { name, email, phone, password, role, pharmacyName, licenseNumber, address } = req.body;
     const normalizedEmail = (email || '').trim().toLowerCase();
 
-    if (!name || !normalizedEmail || !password) {
-      return res.status(400).json({ message: 'Name, email, and password are required.' });
+    if (!name || !normalizedEmail || !phone || !password) {
+      const msg = 'Name, email, phone number, and password are required.';
+      return res.status(400).json({ message: msg, error: msg });
     }
 
     const existing = await User.findOne({ email: normalizedEmail });
     if (existing) {
-      return res.status(400).json({ message: 'An account with this email already exists.' });
+      const msg = 'An account with this email already exists.';
+      return res.status(400).json({ message: msg, error: msg });
+    }
+
+    let pharmacyId = null;
+    if (role === 'pharmacy') {
+      const branch = await Pharmacy.create({
+        name: (pharmacyName || name).trim(),
+        licenseNumber: (licenseNumber || `LIC-${Date.now()}`).trim(),
+        address: (address || 'Bengaluru').trim(),
+        phone: phone.trim(),
+      });
+      pharmacyId = branch._id;
     }
 
     const user = await User.create({
       name: name.trim(),
       email: normalizedEmail,
-      phone: (phone || '').trim(),
-      password,
+      phone: phone.trim(),
+      passwordHash: password,
       role: role || 'patient',
-      pharmacyName: (pharmacyName || '').trim(),
-      licenseNumber: (licenseNumber || '').trim(),
-      address: (address || '').trim(),
+      pharmacy: pharmacyId,
     });
 
     res.status(201).json({
@@ -35,12 +47,13 @@ router.post('/register', async (req, res) => {
         email: user.email,
         role: user.role,
         phone: user.phone,
-        pharmacyName: user.pharmacyName,
+        pharmacy: user.pharmacy,
       },
     });
   } catch (error) {
     console.error('Register Error:', error);
-    res.status(500).json({ message: error.message || 'Registration failed' });
+    const msg = error.message || 'Registration failed';
+    res.status(500).json({ message: msg, error: msg });
   }
 });
 
@@ -56,9 +69,10 @@ router.post('/login', async (req, res) => {
       });
     }
 
-    const user = await User.findOne({ email, password });
+    const user = await User.findOne({ email, passwordHash: password });
     if (!user) {
-      return res.status(401).json({ message: 'Invalid email or password.' });
+      const msg = 'Invalid email or password.';
+      return res.status(401).json({ message: msg, error: msg });
     }
 
     res.json({
@@ -69,12 +83,13 @@ router.post('/login', async (req, res) => {
         email: user.email,
         role: user.role,
         phone: user.phone,
-        pharmacyName: user.pharmacyName,
+        pharmacy: user.pharmacy,
       },
     });
   } catch (error) {
     console.error('Login Error:', error);
-    res.status(500).json({ message: error.message || 'Login failed' });
+    const msg = error.message || 'Login failed';
+    res.status(500).json({ message: msg, error: msg });
   }
 });
 
