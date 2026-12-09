@@ -48,7 +48,7 @@ router.post('/', async (req, res) => {
       medicineName: medLabel,
       type: 'pickup',
       remindAt: reservation.expiresAt,
-      notes: `Pickup from ${pharmLabel} before hold expires. Pickup Code: ${pickupCode}`
+      notes: `Pickup from ${pharmLabel} before hold expires. Pickup Code: ${pickupCode}. Prescription is mandatory at pickup.`
     });
 
     res.status(201).json({

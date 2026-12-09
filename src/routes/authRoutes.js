@@ -7,15 +7,22 @@ router.post('/register', async (req, res) => {
   try {
     const { name, email, phone, password, role, pharmacyName, licenseNumber, address } = req.body;
     const normalizedEmail = (email || '').trim().toLowerCase();
+    const normalizedPhone = (phone || '').trim();
 
-    if (!name || !normalizedEmail || !phone || !password) {
+    if (!name || !normalizedEmail || !normalizedPhone || !password) {
       const msg = 'Name, email, phone number, and password are required.';
       return res.status(400).json({ message: msg, error: msg });
     }
 
-    const existing = await User.findOne({ email: normalizedEmail });
-    if (existing) {
-      const msg = 'An account with this email already exists.';
+    const existingEmail = await User.findOne({ email: normalizedEmail });
+    if (existingEmail) {
+      const msg = 'An account with this email ID already exists.';
+      return res.status(400).json({ message: msg, error: msg });
+    }
+
+    const existingPhone = await User.findOne({ phone: normalizedPhone });
+    if (existingPhone) {
+      const msg = 'An account with this phone number already exists.';
       return res.status(400).json({ message: msg, error: msg });
     }
 
@@ -25,7 +32,7 @@ router.post('/register', async (req, res) => {
         name: (pharmacyName || name).trim(),
         licenseNumber: (licenseNumber || `LIC-${Date.now()}`).trim(),
         address: (address || 'Bengaluru').trim(),
-        phone: phone.trim(),
+        phone: normalizedPhone,
       });
       pharmacyId = branch._id;
     }
@@ -33,7 +40,7 @@ router.post('/register', async (req, res) => {
     const user = await User.create({
       name: name.trim(),
       email: normalizedEmail,
-      phone: phone.trim(),
+      phone: normalizedPhone,
       passwordHash: password,
       role: role || 'patient',
       pharmacy: pharmacyId,
@@ -52,8 +59,10 @@ router.post('/register', async (req, res) => {
     });
   } catch (error) {
     console.error('Register Error:', error);
-    const msg = error.message || 'Registration failed';
-    res.status(500).json({ message: msg, error: msg });
+    const msg = error.code === 11000
+      ? 'An account with this email ID or phone number already exists.'
+      : (error.message || 'Registration failed');
+    res.status(400).json({ message: msg, error: msg });
   }
 });
 
