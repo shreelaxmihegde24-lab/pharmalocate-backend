@@ -416,8 +416,10 @@
         statusEl.className = 'status-msg ok';
         statusEl.textContent = `OTP sent! (Demo Code: ${data.demoOtp} — also logged in Terminal)`;
       } else {
+        const errMsg = data.error || data.message || 'Action failed';
         statusEl.className = 'status-msg err';
-        statusEl.textContent = data.error || data.message || 'Action failed';
+        statusEl.textContent = errMsg;
+        alert(errMsg);
       }
     }
 

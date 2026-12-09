@@ -33,6 +33,10 @@ router.post('/register', async (req, res) => {
         licenseNumber: (licenseNumber || `LIC-${Date.now()}`).trim(),
         address: (address || 'Bengaluru').trim(),
         phone: normalizedPhone,
+        location: {
+          type: 'Point',
+          coordinates: [77.5946, 12.9716]
+        }
       });
       pharmacyId = branch._id;
     }

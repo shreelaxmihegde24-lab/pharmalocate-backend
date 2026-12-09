@@ -99,4 +99,52 @@ router.delete('/pharmacies/:id', async (req, res) => {
   }
 });
 
+
+// POST /api/admin/sync-pharmacy-accounts - Create a pharmacy login account for every unlinked shop
+router.post('/sync-pharmacy-accounts', async (req, res) => {
+  try {
+    const pharmacies = await Pharmacy.find();
+    const createdAccounts = [];
+
+    for (const shop of pharmacies) {
+      const existingOwner = await User.findOne({ pharmacy: shop._id, role: 'pharmacy' });
+      if (!existingOwner) {
+        const slug = shop.name.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 18) || 'shop';
+        let email = `${slug}@pharmalocate.com`;
+        let counter = 1;
+        while (await User.findOne({ email })) {
+          email = `${slug}${counter}@pharmalocate.com`;
+          counter++;
+        }
+
+        const defaultPassword = 'shop1234';
+        const owner = await User.create({
+          name: `${shop.name} Manager`,
+          email,
+          phone: shop.phone || `900000${Math.floor(1000 + Math.random() * 9000)}`,
+          passwordHash: defaultPassword,
+          role: 'pharmacy',
+          pharmacy: shop._id
+        });
+
+        createdAccounts.push({
+          shopName: shop.name,
+          email: owner.email,
+          password: defaultPassword
+        });
+      }
+    }
+
+    res.json({
+      message: createdAccounts.length
+        ? `Created ${createdAccounts.length} pharmacy account(s).`
+        : 'All existing pharmacy shops already have linked accounts.',
+      createdAccounts
+    });
+  } catch (error) {
+    console.error('Sync Pharmacy Accounts Error:', error);
+    res.status(500).json({ error: 'Failed to sync pharmacy accounts.' });
+  }
+});
+
 module.exports = router;
