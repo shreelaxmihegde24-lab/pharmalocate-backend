@@ -1,151 +1,122 @@
 const express = require('express');
-const crypto = require('crypto');
 const router = express.Router();
+const nodemailer = require('nodemailer');
 const User = require('../models/User');
-const Pharmacy = require('../models/Pharmacy');
 
-// In-memory OTP store: { email: { otp, expiresAt } }
 const otpStore = new Map();
 
-function hashPassword(password) {
-  return crypto.createHash('sha256').update(password).digest('hex');
+function createTransporter() {
+  return nodemailer.createTransport({
+    service: 'gmail',
+    auth: {
+      user: process.env.EMAIL_USER,
+      pass: process.env.EMAIL_PASS,
+    },
+  });
 }
 
-// POST /api/auth/send-otp - Generate and send 6-digit email OTP
 router.post('/send-otp', async (req, res) => {
   try {
-    const { email } = req.body;
-    if (!email || !email.includes('@')) {
-      return res.status(400).json({ error: 'Please enter a valid email address.' });
+    const email = (req.body.email || '').trim().toLowerCase();
+    if (!email) {
+      return res.status(400).json({ message: 'Email address is required.' });
     }
-
-    const cleanEmail = email.toLowerCase().trim();
-    const existing = await User.findOne({ email: cleanEmail });
-    if (existing) {
-      return res.status(400).json({ error: 'An account with this email already exists. Please Sign In.' });
+    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+      return res.status(500).json({ message: 'Email service is not configured on the server.' });
     }
 
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    otpStore.set(cleanEmail, {
-      otp,
-      expiresAt: Date.now() + 5 * 60 * 1000 // Valid for 5 minutes
+    otpStore.set(email, { otp, expiresAt: Date.now() + 10 * 60 * 1000 });
+
+    const transporter = createTransporter();
+    await transporter.sendMail({
+      from: `"PharmaLocate" <${process.env.EMAIL_USER}>`,
+      to: email,
+      subject: 'Your PharmaLocate Verification OTP',
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 480px; margin: auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 10px;">
+          <h2 style="color: #0f766e; margin-bottom: 8px;">PharmaLocate Verification</h2>
+          <p style="color: #334155;">Use the following 6-digit code to complete your account registration:</p>
+          <div style="font-size: 28px; font-weight: bold; letter-spacing: 6px; color: #0f172a; background: #f1f5f9; padding: 14px; text-align: center; border-radius: 8px; margin: 16px 0;">
+            ${otp}
+          </div>
+          <p style="color: #64748b; font-size: 13px;">This code expires in 10 minutes.</p>
+        </div>
+      `,
     });
 
-    console.log(`\n========================================`);
-    console.log(`[EMAIL OTP] Verification code for ${cleanEmail}: ${otp}`);
-    console.log(`========================================\n`);
-
-    res.json({
-      message: `6-digit OTP sent to ${cleanEmail} (also printed in server Terminal for testing).`,
-      demoOtp: otp // Returned for easy live testing when SMTP isn't configured
-    });
+    console.log(`[OTP SENT] ${email} -> ${otp}`);
+    res.json({ message: `6-digit OTP sent to ${email}` });
   } catch (error) {
-    console.error('Send OTP Error:', error);
-    res.status(500).json({ error: 'Failed to generate OTP.' });
+    console.error('Send OTP Email Error:', error);
+    res.status(500).json({
+      message: `Failed to send OTP email: ${error.message}`,
+    });
   }
 });
 
-// POST /api/auth/register - Verify OTP and create Patient or Pharmacy account
 router.post('/register', async (req, res) => {
   try {
-    const { name, email, phone, password, role, otp, pharmacyName, licenseNumber, address } = req.body;
+    const { name, email, phone, password, role, otp } = req.body;
+    const normalizedEmail = (email || '').trim().toLowerCase();
 
-    if (!name || !email || !phone || !password || !role || !otp) {
-      return res.status(400).json({ error: 'All fields including the 6-digit Email OTP are required.' });
+    if (!name || !normalizedEmail || !password || !otp) {
+      return res.status(400).json({ message: 'All fields including OTP are required.' });
     }
 
-    const cleanEmail = email.toLowerCase().trim();
-    const record = otpStore.get(cleanEmail);
-
-    if (!record) {
-      return res.status(400).json({ error: 'Please request an Email OTP first.' });
-    }
-    if (Date.now() > record.expiresAt) {
-      otpStore.delete(cleanEmail);
-      return res.status(400).json({ error: 'OTP has expired. Please request a new code.' });
-    }
-    if (record.otp !== String(otp).trim()) {
-      return res.status(400).json({ error: 'Invalid OTP code. Please check and try again.' });
+    const record = otpStore.get(normalizedEmail);
+    if (!record || record.otp !== String(otp).trim() || Date.now() > record.expiresAt) {
+      return res.status(400).json({ message: 'Invalid or expired OTP code.' });
     }
 
-    // OTP verified — clear it
-    otpStore.delete(cleanEmail);
-
-    let pharmacyId = null;
-    if (role === 'pharmacy') {
-      if (!pharmacyName || !licenseNumber || !address) {
-        return res.status(400).json({ error: 'Pharmacy store name, license number, and address are required.' });
-      }
-      const newPharmacy = await Pharmacy.create({
-        name: pharmacyName,
-        licenseNumber,
-        address,
-        phone,
-        openingTime: '08:00 AM',
-        closingTime: '10:00 PM',
-        location: { type: 'Point', coordinates: [77.5946, 12.9716] }
-      });
-      pharmacyId = newPharmacy._id;
+    const existing = await User.findOne({ email: normalizedEmail });
+    if (existing) {
+      return res.status(400).json({ message: 'An account with this email already exists.' });
     }
 
     const user = await User.create({
-      name,
-      email: cleanEmail,
-      phone,
-      passwordHash: hashPassword(password),
-      role,
-      pharmacy: pharmacyId
+      name: name.trim(),
+      email: normalizedEmail,
+      phone: (phone || '').trim(),
+      password,
+      role: role || 'patient',
     });
 
-    const populatedUser = await User.findById(user._id).select('-passwordHash').populate('pharmacy');
-
+    otpStore.delete(normalizedEmail);
     res.status(201).json({
-      message: 'Email verified and account created successfully.',
-      user: populatedUser
+      message: 'Account created successfully',
+      user: { id: user._id, name: user.name, email: user.email, role: user.role, phone: user.phone },
     });
   } catch (error) {
     console.error('Register Error:', error);
-    res.status(500).json({ error: 'Failed to create account.' });
+    res.status(500).json({ message: error.message || 'Registration failed' });
   }
 });
 
-// POST /api/auth/login - Sign in Patient, Pharmacy Owner, or Admin
 router.post('/login', async (req, res) => {
   try {
-    const { email, password } = req.body;
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Email and password are required.' });
-    }
+    const email = (req.body.email || '').trim().toLowerCase();
+    const { password } = req.body;
 
-    const cleanEmail = email.toLowerCase().trim();
-
-    // Built-in Admin Portal credentials
-    if (cleanEmail === 'admin@pharmalocate.com' && password === 'admin123') {
+    if (email === 'admin@pharmalocate.com' && password === 'admin123') {
       return res.json({
-        message: 'Signed in as System Administrator.',
-        user: {
-          name: 'System Admin',
-          email: 'admin@pharmalocate.com',
-          role: 'admin'
-        }
+        message: 'Admin login successful',
+        user: { id: 'admin-root', name: 'PharmaLocate Admin', email, role: 'admin' },
       });
     }
 
-    const user = await User.findOne({ email: cleanEmail }).populate('pharmacy');
-    if (!user || user.passwordHash !== hashPassword(password)) {
-      return res.status(401).json({ error: 'Invalid email or password.' });
+    const user = await User.findOne({ email, password });
+    if (!user) {
+      return res.status(401).json({ message: 'Invalid email or password.' });
     }
 
-    const safeUser = user.toObject();
-    delete safeUser.passwordHash;
-
     res.json({
-      message: 'Signed in successfully.',
-      user: safeUser
+      message: 'Login successful',
+      user: { id: user._id, name: user.name, email: user.email, role: user.role, phone: user.phone },
     });
   } catch (error) {
     console.error('Login Error:', error);
-    res.status(500).json({ error: 'Failed to sign in.' });
+    res.status(500).json({ message: error.message || 'Login failed' });
   }
 });
 
