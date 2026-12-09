@@ -264,6 +264,7 @@
         <h3 id="shopBranchTitle">Pharmacy Dashboard</h3>
         <p id="shopBranchMeta" class="meta"></p>
       </div>
+      <button class="btn btn-shop" onclick="loadShopDashboard()">Refresh Orders & Stock</button>
     </div>
 
     <div class="tabs">
@@ -582,9 +583,8 @@
         const pharmTitle = r.pharmacy ? r.pharmacy.name : 'Pharmacy';
         const expTime = new Date(r.expiresAt).toLocaleTimeString();
         statusEl.className = 'status-msg ok';
-        statusEl.textContent = `Reserved! Pickup Code: ${code} • Hold expires at ${expTime}.`;
-        if (typeof loadReminders === 'function') loadReminders();
-        alert(`PICKUP ALERT — Reservation Confirmed!\n\nPickup Code: ${code}\nMedicine: ${medTitle} (Qty: ${r.quantity})\nPharmacy: ${pharmTitle}\nValid Until: ${expTime}\n\nIMPORTANT: A valid doctor's prescription is mandatory at the pharmacy counter for pickup.`);
+        statusEl.textContent = `Request Sent! Pickup Code: ${code} • Awaiting ${pharmTitle} acceptance.`;
+        alert(`RESERVATION REQUEST SENT — Awaiting Pharmacy Approval\n\nPickup Code: ${code}\nMedicine: ${medTitle} (Qty: ${r.quantity})\nPharmacy: ${pharmTitle}\nStatus: Pending Pharmacy Owner Acceptance\n\nIMPORTANT: Once accepted by the pharmacy, a valid doctor's prescription is mandatory at pickup.`);
       } else {
         alert(data.error);
       }
@@ -752,7 +752,7 @@
 
       const ordRes = await fetch('/api/reservations');
       const ordData = await ordRes.json();
-      const myOrders = ordData.reservations.filter(r => r.pharmacy && r.pharmacy._id === pharmacy._id);
+      const myOrders = ordData.reservations.filter(r => r.pharmacy && String(r.pharmacy._id || r.pharmacy) === String(pharmacy._id));
       document.getElementById('shopOrdersList').innerHTML = myOrders.length === 0
         ? '<p class="meta">No patient reservations for your branch yet.</p>'
         : myOrders.map(r => `

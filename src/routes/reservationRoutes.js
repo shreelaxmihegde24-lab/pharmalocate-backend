@@ -4,7 +4,7 @@ const Reservation = require('../models/Reservation');
 const Inventory = require('../models/Inventory');
 const Reminder = require('../models/Reminder');
 
-// POST /api/reservations - Create a new medicine reservation + automatic pickup alert
+// POST /api/reservations - Create a pending medicine reservation (requires pharmacy owner acceptance)
 router.post('/', async (req, res) => {
   try {
     const { patientName, patientPhone, pharmacyId, medicineId, quantity = 1 } = req.body;
@@ -30,29 +30,16 @@ router.post('/', async (req, res) => {
       pharmacy: pharmacyId,
       medicine: medicineId,
       quantity,
-      pickupCode
+      pickupCode,
+      status: 'pending'
     });
 
     const populatedReservation = await Reservation.findById(reservation._id)
       .populate('pharmacy', 'name address phone')
       .populate('medicine', 'brandName genericName strength');
 
-    const medLabel = populatedReservation.medicine
-      ? `${populatedReservation.medicine.brandName} (Code: ${pickupCode})`
-      : `Reserved Medicine (Code: ${pickupCode})`;
-    const pharmLabel = populatedReservation.pharmacy ? populatedReservation.pharmacy.name : 'Pharmacy';
-
-    await Reminder.create({
-      patientName,
-      patientPhone,
-      medicineName: medLabel,
-      type: 'pickup',
-      remindAt: reservation.expiresAt,
-      notes: `Pickup from ${pharmLabel} before hold expires. Pickup Code: ${pickupCode}. Prescription is mandatory at pickup.`
-    });
-
     res.status(201).json({
-      message: `Medicine reserved successfully! Pickup Code: ${pickupCode}`,
+      message: `Reservation request sent! Awaiting pharmacy acceptance. Pickup Code: ${pickupCode}`,
       pickupCode,
       reservation: populatedReservation
     });
@@ -77,7 +64,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-// PATCH /api/reservations/:id/status - Update reservation status
+// PATCH /api/reservations/:id/status - Update reservation status (creates Pickup Alert upon pharmacy acceptance)
 router.patch('/:id/status', async (req, res) => {
   try {
     const { status } = req.body;
@@ -99,8 +86,26 @@ router.patch('/:id/status', async (req, res) => {
       return res.status(404).json({ error: 'Reservation not found.' });
     }
 
+    if (status === 'confirmed') {
+      const medLabel = updatedReservation.medicine
+        ? `${updatedReservation.medicine.brandName} (Code: ${updatedReservation.pickupCode})`
+        : `Reserved Medicine (Code: ${updatedReservation.pickupCode})`;
+      const pharmLabel = updatedReservation.pharmacy ? updatedReservation.pharmacy.name : 'Pharmacy';
+
+      await Reminder.create({
+        patientName: updatedReservation.patientName,
+        patientPhone: updatedReservation.patientPhone,
+        medicineName: medLabel,
+        type: 'pickup',
+        remindAt: updatedReservation.expiresAt,
+        notes: `Accepted by ${pharmLabel}. Pickup before hold expires. Code: ${updatedReservation.pickupCode}. Prescription is mandatory at pickup.`
+      });
+    }
+
     res.json({
-      message: `Reservation marked as ${status}.`,
+      message: status === 'confirmed'
+        ? 'Reservation accepted! Pickup alert scheduled for patient.'
+        : `Reservation marked as ${status}.`,
       reservation: updatedReservation
     });
   } catch (error) {
