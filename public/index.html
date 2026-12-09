@@ -274,6 +274,29 @@
     <div id="shopStatus" class="status-msg"></div>
 
     <div id="shop-inventory" class="section active">
+      <div class="card" style="display:block; margin-bottom:1.1rem; border-left:4px solid #0f766e;">
+        <h3 style="margin-bottom:0.65rem;">+ Add New Medicine to Store</h3>
+        <div class="toolbar" style="gap:0.6rem; flex-wrap:wrap;">
+          <input type="text" id="newMedBrand" placeholder="Brand Name (e.g., Crocin Advance)" style="flex:1; min-width:170px;" />
+          <input type="text" id="newMedGeneric" placeholder="Generic Name (e.g., Paracetamol)" style="flex:1; min-width:170px;" />
+          <input type="text" id="newMedStrength" placeholder="Strength (e.g., 500 mg)" style="width:140px;" />
+          <select id="newMedForm" style="width:130px;">
+            <option value="Tablet">Tablet</option>
+            <option value="Syrup">Syrup</option>
+            <option value="Capsule">Capsule</option>
+            <option value="Injection">Injection</option>
+            <option value="Inhaler">Inhaler</option>
+            <option value="Drops">Drops</option>
+          </select>
+          <select id="newMedStatus" style="width:135px;">
+            <option value="in_stock">In Stock</option>
+            <option value="low_stock">Low Stock</option>
+            <option value="out_of_stock">Out of Stock</option>
+          </select>
+          <input type="number" step="0.5" id="newMedPrice" placeholder="Price (₹)" style="width:110px;" />
+          <button class="btn btn-shop" onclick="addNewShopMedicine()">Add Medicine</button>
+        </div>
+      </div>
       <div id="shopInventoryList" class="grid"></div>
     </div>
 
@@ -578,7 +601,11 @@
         : mine.map(r => `
           <div class="card">
             <div>
-              <span class="badge ${r.status}">${r.status}</span>
+              <span class="badge ${r.status}">${
+                r.status === 'pending' ? 'Awaiting Shop Acceptance' :
+                r.status === 'confirmed' ? 'Accepted by Pharmacy' :
+                r.status === 'cancelled' ? 'Declined / Cancelled' : r.status
+              }</span>
               <span class="badge in_stock" style="margin-left:0.4rem;">Pickup Code: ${r.pickupCode || 'N/A'}</span>
               <h3 style="margin-top:0.4rem;">${r.medicine ? r.medicine.brandName : 'Medicine'} (Qty: ${r.quantity})</h3>
               <p class="meta">Pharmacy: ${r.pharmacy ? r.pharmacy.name : ''} • Expires: ${new Date(r.expiresAt).toLocaleTimeString()}</p>
@@ -737,11 +764,60 @@
               <p class="meta">Patient: ${r.patientName} (${r.patientPhone})</p>
             </div>
             <div class="shop-controls">
-              ${r.status === 'pending' ? `<button class="btn btn-shop" onclick="updateOrderStatus('${r._id}', 'confirmed', 'shop')">Confirm Ready</button>` : ''}
-              ${(r.status === 'pending' || r.status === 'confirmed') ? `<button class="btn" onclick="updateOrderStatus('${r._id}', 'picked_up', 'shop')">Mark Picked Up</button>` : ''}
+              ${r.status === 'pending' ? `
+                <button class="btn btn-shop" onclick="updateOrderStatus('${r._id}', 'confirmed', 'shop')">Accept Reservation</button>
+                <button class="btn btn-danger" onclick="updateOrderStatus('${r._id}', 'cancelled', 'shop')">Decline</button>
+              ` : ''}
+              ${r.status === 'confirmed' ? `
+                <button class="btn" onclick="updateOrderStatus('${r._id}', 'picked_up', 'shop')">Mark Picked Up</button>
+              ` : ''}
             </div>
           </div>
         `).join('');
+    }
+
+    async function addNewShopMedicine() {
+      if (!currentUser || !currentUser.pharmacy) return;
+      const brandName = document.getElementById('newMedBrand').value.trim();
+      const genericName = document.getElementById('newMedGeneric').value.trim();
+      const strength = document.getElementById('newMedStrength').value.trim();
+      const form = document.getElementById('newMedForm').value;
+      const stockStatus = document.getElementById('newMedStatus').value;
+      const price = document.getElementById('newMedPrice').value;
+      const statusEl = document.getElementById('shopStatus');
+
+      if (!brandName || !genericName || !strength || !price) {
+        statusEl.className = 'status-msg err';
+        statusEl.textContent = 'Please fill Brand Name, Generic Name, Strength, and Price.';
+        return;
+      }
+
+      const res = await fetch('/api/inventory/add-medicine', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pharmacyId: currentUser.pharmacy._id,
+          brandName,
+          genericName,
+          strength,
+          form,
+          stockStatus,
+          price: parseFloat(price)
+        })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        statusEl.className = 'status-msg ok';
+        statusEl.textContent = data.message;
+        document.getElementById('newMedBrand').value = '';
+        document.getElementById('newMedGeneric').value = '';
+        document.getElementById('newMedStrength').value = '';
+        document.getElementById('newMedPrice').value = '';
+        loadShopDashboard();
+      } else {
+        statusEl.className = 'status-msg err';
+        statusEl.textContent = data.error || 'Failed to add medicine.';
+      }
     }
 
     async function saveStockItem(inventoryId) {

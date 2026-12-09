@@ -17,6 +17,69 @@ router.get('/pharmacy/:pharmacyId', async (req, res) => {
   }
 });
 
+// POST /api/inventory/add-medicine - Add a new medicine (if not already present) and link to pharmacy stock
+router.post('/add-medicine', async (req, res) => {
+  try {
+    const { pharmacyId, brandName, genericName, strength, form, stockStatus, price, isRxRequired } = req.body;
+
+    if (!pharmacyId || !brandName || !genericName || !strength || price === undefined) {
+      return res.status(400).json({
+        error: 'pharmacyId, brandName, genericName, strength, and price are required.'
+      });
+    }
+
+    const cleanBrand = brandName.trim();
+    const cleanGeneric = genericName.trim();
+    const cleanStrength = strength.trim();
+    const cleanForm = (form || 'Tablet').trim();
+
+    let medicine = await Medicine.findOne({
+      brandName: { $regex: new RegExp(`^${cleanBrand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
+      strength: { $regex: new RegExp(`^${cleanStrength.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }
+    });
+
+    if (!medicine) {
+      medicine = await Medicine.create({
+        brandName: cleanBrand,
+        genericName: cleanGeneric,
+        strength: cleanStrength,
+        form: cleanForm,
+        isRxRequired: Boolean(isRxRequired)
+      });
+    }
+
+    let inventoryItem = await Inventory.findOne({
+      pharmacy: pharmacyId,
+      medicine: medicine._id
+    });
+
+    if (inventoryItem) {
+      inventoryItem.stockStatus = stockStatus || 'in_stock';
+      inventoryItem.price = Number(price);
+      inventoryItem.lastUpdatedAt = new Date();
+      await inventoryItem.save();
+    } else {
+      inventoryItem = await Inventory.create({
+        pharmacy: pharmacyId,
+        medicine: medicine._id,
+        stockStatus: stockStatus || 'in_stock',
+        price: Number(price)
+      });
+    }
+
+    const populated = await Inventory.findById(inventoryItem._id)
+      .populate('medicine', 'brandName genericName strength form');
+
+    res.status(201).json({
+      message: `${cleanBrand} (${cleanStrength}) added to your store inventory!`,
+      inventory: populated
+    });
+  } catch (error) {
+    console.error('Add Medicine Error:', error);
+    res.status(500).json({ error: 'Failed to add new medicine to store inventory.' });
+  }
+});
+
 // PATCH /api/inventory/:id - Update stockStatus or price for an inventory item
 router.patch('/:id', async (req, res) => {
   try {
