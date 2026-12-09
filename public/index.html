@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PharmaLocate — Smart Medicine Availability & Reservations</title>
+  <style>
+    :root {
+      --primary: #0d9488;
+      --primary-dark: #0f766e;
+      --shop: #2563eb;
+      --shop-dark: #1d4ed8;
+      --admin: #7c3aed;
+      --admin-dark: #6d28d9;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --green: #16a34a;
+      --amber: #d97706;
+      --red: #dc2626;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); line-height: 1.5; }
+
+    header { background: linear-gradient(135deg, #0f766e, #0d9488); color: white; padding: 1.15rem 1.75rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; box-shadow: 0 4px 12px rgba(15,23,42,0.1); }
+    header.shop-mode { background: linear-gradient(135deg, #1e40af, #2563eb); }
+    header.admin-mode { background: linear-gradient(135deg, #5b21b6, #7c3aed); }
+    header h1 { font-size: 1.45rem; font-weight: 800; letter-spacing: -0.02em; }
+    header p { font-size: 0.85rem; opacity: 0.92; }
+
+    .nav-actions { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+    .user-pill { background: rgba(255,255,255,0.2); padding: 0.4rem 0.9rem; border-radius: 999px; font-size: 0.85rem; font-weight: 600; backdrop-filter: blur(4px); }
+    .btn-header { background: white; color: var(--text); border: none; padding: 0.45rem 0.95rem; border-radius: 8px; font-weight: 600; font-size: 0.85rem; cursor: pointer; box-shadow: 0 2px 4px rgba(0,0,0,0.08); }
+
+    .container { max-width: 1000px; margin: 1.75rem auto; padding: 0 1rem; }
+    .auth-box { max-width: 460px; margin: 2rem auto; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 2rem; box-shadow: 0 10px 25px rgba(15,23,42,0.06); }
+    .auth-tabs { display: flex; border-bottom: 2px solid var(--border); margin-bottom: 1.35rem; }
+    .auth-tab { flex: 1; background: none; border: none; padding: 0.7rem; font-weight: 700; color: var(--muted); cursor: pointer; font-size: 0.95rem; }
+    .auth-tab.active { color: var(--primary); border-bottom: 2px solid var(--primary); margin-bottom: -2px; }
+
+    .form-group { margin-bottom: 0.95rem; }
+    .form-group label { display: block; font-size: 0.84rem; font-weight: 600; margin-bottom: 0.3rem; color: #334155; }
+    .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 0.65rem 0.8rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.92rem; transition: border-color 0.15s; }
+    .form-group input:focus, .form-group select:focus, .form-group textarea:focus { outline: none; border-color: var(--primary); }
+
+    .otp-row { display: flex; gap: 0.5rem; }
+    .otp-row input { flex: 1; }
+
+    .tabs { display: flex; gap: 0.5rem; margin-bottom: 1.35rem; border-bottom: 2px solid var(--border); padding-bottom: 0.5rem; flex-wrap: wrap; }
+    .tab-btn { background: none; border: none; padding: 0.6rem 1.05rem; font-size: 0.92rem; font-weight: 600; color: var(--muted); cursor: pointer; border-radius: 8px; transition: all 0.15s; }
+    .tab-btn.active { background: var(--primary); color: white; }
+    .shop-mode .tab-btn.active { background: var(--shop); }
+    .admin-mode .tab-btn.active { background: var(--admin); }
+
+    .section { display: none; }
+    .section.active { display: block; }
+
+    .toolbar { background: var(--card); padding: 1.15rem; border-radius: 12px; border: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1.25rem; align-items: center; box-shadow: 0 2px 6px rgba(15,23,42,0.03); }
+    .toolbar input, .toolbar select { flex: 1; min-width: 170px; padding: 0.65rem 0.85rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.92rem; }
+
+    .btn { background: var(--primary); color: white; border: none; padding: 0.65rem 1.2rem; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.9rem; transition: background 0.15s; }
+    .btn:hover { background: var(--primary-dark); }
+    .btn-full { width: 100%; padding: 0.75rem; font-size: 0.95rem; }
+    .btn-shop { background: var(--shop); }
+    .btn-shop:hover { background: var(--shop-dark); }
+    .btn-admin { background: var(--admin); }
+    .btn-admin:hover { background: var(--admin-dark); }
+    .btn-secondary { background: #e2e8f0; color: var(--text); }
+    .btn-danger { background: #fee2e2; color: var(--red); padding: 0.45rem 0.85rem; font-size: 0.82rem; }
+
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    .stat-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.15rem; text-align: center; box-shadow: 0 2px 6px rgba(15,23,42,0.03); }
+    .stat-card h2 { font-size: 1.75rem; color: var(--admin); }
+    .stat-card p { font-size: 0.82rem; color: var(--muted); font-weight: 600; margin-top: 0.2rem; }
+
+    .grid { display: grid; gap: 1rem; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.2rem; display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; box-shadow: 0 2px 6px rgba(15,23,42,0.03); }
+    .badge { display: inline-block; padding: 0.22rem 0.65rem; border-radius: 999px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; }
+    .in_stock, .picked_up, .sent, .confirmed, .patient { background: #dcfce7; color: var(--green); }
+    .low_stock, .pending, .scheduled, .pharmacy { background: #fef3c7; color: var(--amber); }
+    .out_of_stock, .cancelled, .expired { background: #fee2e2; color: var(--red); }
+
+    .meta { color: var(--muted); font-size: 0.88rem; margin-top: 0.2rem; }
+    .price { font-size: 1.2rem; font-weight: 800; color: var(--primary); margin: 0.35rem 0; }
+    .shop-controls { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+    .shop-controls select, .shop-controls input { padding: 0.45rem 0.6rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.88rem; }
+
+    .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.55); align-items: center; justify-content: center; padding: 1rem; z-index: 50; }
+    .modal-backdrop.open { display: flex; }
+    .modal { background: white; border-radius: 14px; max-width: 430px; width: 100%; padding: 1.65rem; box-shadow: 0 20px 35px rgba(0,0,0,0.2); }
+    .status-msg { padding: 0.8rem 1rem; border-radius: 8px; margin-bottom: 1rem; font-size: 0.9rem; display: none; font-weight: 500; }
+    .status-msg.ok { display: block; background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
+    .status-msg.err { display: block; background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+    .stars { color: #f59e0b; font-size: 1.05rem; letter-spacing: 2px; }
+  </style>
+</head>
+<body>
+  <header id="appHeader">
+    <div>
+      <h1>PharmaLocate</h1>
+      <p id="headerSubtitle">Real-time pharmacy stock, 2-hour reservations & refill alerts</p>
+    </div>
+    <div class="nav-actions" id="navActions"></div>
+  </header>
+
+  <!-- ==================== AUTHENTICATION SCREEN ==================== -->
+  <div id="view-auth" class="container" style="display:none;">
+    <div class="auth-box">
+      <div class="auth-tabs">
+        <button class="auth-tab active" id="tabSignIn" onclick="toggleAuthMode('login')">Sign In</button>
+        <button class="auth-tab" id="tabSignUp" onclick="toggleAuthMode('register')">Create Account</button>
+      </div>
+
+      <div id="authStatus" class="status-msg"></div>
+
+      <!-- SIGN IN FORM -->
+      <div id="form-login">
+        <div class="form-group">
+          <label>Email Address</label>
+          <input type="email" id="loginEmail" placeholder="you@example.com" />
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="loginPassword" placeholder="Enter your password" />
+        </div>
+        <button class="btn btn-full" onclick="handleLogin()">Sign In</button>
+
+        <div style="margin-top:1.15rem; padding-top:1rem; border-top:1px solid var(--border); display:flex; gap:0.5rem; flex-wrap:wrap; justify-content:center;">
+          <button class="btn btn-secondary" style="font-size:0.82rem;" onclick="continueAsGuest()">Browse as Guest</button>
+          <button class="btn btn-admin" style="font-size:0.82rem;" onclick="fillAdminDemo()">Admin Portal Login</button>
+        </div>
+      </div>
+
+      <!-- CREATE ACCOUNT WITH EMAIL OTP -->
+      <div id="form-register" style="display:none;">
+        <div class="form-group">
+          <label>Account Type</label>
+          <select id="regRole" onchange="togglePharmacyFields()">
+            <option value="patient">Patient / Customer</option>
+            <option value="pharmacy">Pharmacy Shop Owner</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Full Name</label>
+          <input type="text" id="regName" placeholder="e.g., Ananya Rao" />
+        </div>
+        <div class="form-group">
+          <label>Email Address & OTP Verification</label>
+          <div class="otp-row">
+            <input type="email" id="regEmail" placeholder="you@example.com" />
+            <button type="button" class="btn" style="white-space:nowrap;" onclick="sendEmailOtp()">Send OTP</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>6-Digit Email OTP Code</label>
+          <input type="text" id="regOtp" maxlength="6" placeholder="Enter 6-digit code" />
+        </div>
+        <div class="form-group">
+          <label>Phone Number</label>
+          <input type="text" id="regPhone" placeholder="e.g., 9876543210" />
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="regPassword" placeholder="Create a password" />
+        </div>
+
+        <div id="pharmacyFields" style="display:none; border-top:1px solid var(--border); padding-top:0.85rem; margin-top:0.5rem;">
+          <div class="form-group">
+            <label>Pharmacy Store Name</label>
+            <input type="text" id="regPharmName" placeholder="e.g., Wellness Forever - Jayanagar" />
+          </div>
+          <div class="form-group">
+            <label>Drug License Number</label>
+            <input type="text" id="regLicense" placeholder="e.g., KA-BLR-109" />
+          </div>
+          <div class="form-group">
+            <label>Store Address</label>
+            <input type="text" id="regAddress" placeholder="e.g., 4th Block, Jayanagar, Bengaluru" />
+          </div>
+        </div>
+
+        <button class="btn btn-full" onclick="handleRegister()">Verify OTP & Create Account</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== PATIENT / GUEST VIEW ==================== -->
+  <div id="view-user" class="container" style="display:none;">
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchUserTab('browse', this)">Browse & Search Medicines</button>
+      <button class="tab-btn" onclick="switchUserTab('my-reservations', this)">My Reservations</button>
+      <button class="tab-btn" onclick="switchUserTab('reminders', this)">Refill & Expiry Alerts</button>
+      <button class="tab-btn" onclick="switchUserTab('feedback', this)">Feedback & Reviews</button>
+    </div>
+
+    <!-- BROWSE / SEARCH TAB -->
+    <div id="user-browse" class="section active">
+      <div class="toolbar">
+        <input type="text" id="searchQuery" placeholder="Filter by medicine name (leave blank to see all)..." oninput="searchMedicines()" />
+        <select id="radiusSelect" onchange="searchMedicines()">
+          <option value="">All Bengaluru Pharmacies</option>
+          <option value="2">Within 2 km (MG Road)</option>
+          <option value="5">Within 5 km (MG Road)</option>
+          <option value="10">Within 10 km (MG Road)</option>
+        </select>
+        <button class="btn" onclick="searchMedicines()">Refresh</button>
+      </div>
+      <div id="searchStatus" class="status-msg"></div>
+      <div id="searchResults" class="grid"></div>
+    </div>
+
+    <!-- PATIENT RESERVATIONS TAB -->
+    <div id="user-my-reservations" class="section">
+      <div id="userReservationsList" class="grid"></div>
+    </div>
+
+    <!-- REMINDERS TAB -->
+    <div id="user-reminders" class="section">
+      <div class="toolbar">
+        <input type="text" id="remMedicine" placeholder="Medicine Name (e.g., Dolo 650)" />
+        <select id="remType">
+          <option value="refill">Refill Alert</option>
+          <option value="pickup">Pickup Alert</option>
+          <option value="expiry">Expiry Alert</option>
+        </select>
+        <input type="datetime-local" id="remDate" />
+        <button class="btn" onclick="createReminder()">Schedule Alert</button>
+      </div>
+      <div id="reminderStatus" class="status-msg"></div>
+      <div id="remindersList" class="grid"></div>
+    </div>
+
+    <!-- PATIENT FEEDBACK TAB -->
+    <div id="user-feedback" class="section">
+      <div class="card" style="display:block; margin-bottom:1.25rem;">
+        <h3 style="margin-bottom:0.75rem;">Share Feedback or Rate a Pharmacy</h3>
+        <div id="feedbackStatus" class="status-msg"></div>
+        <div class="form-group">
+          <label>Select Pharmacy (Optional)</label>
+          <select id="fbPharmacy">
+            <option value="">General Platform Feedback</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Rating</label>
+          <select id="fbRating">
+            <option value="5">★★★★★ (5 - Excellent)</option>
+            <option value="4">★★★★☆ (4 - Good)</option>
+            <option value="3">★★★☆☆ (3 - Average)</option>
+            <option value="2">★★☆☆☆ (2 - Poor)</option>
+            <option value="1">★☆☆☆☆ (1 - Very Poor)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Your Comments</label>
+          <textarea id="fbComment" rows="3" placeholder="Tell us about stock accuracy, pickup speed, or app experience..."></textarea>
+        </div>
+        <button class="btn" onclick="submitFeedback()">Submit Feedback</button>
+      </div>
+      <h3 style="margin-bottom:0.75rem;">Recent Community Reviews</h3>
+      <div id="publicFeedbackList" class="grid"></div>
+    </div>
+  </div>
+
+  <!-- ==================== PHARMACY SHOP OWNER PORTAL ==================== -->
+  <div id="view-shop" class="container shop-mode" style="display:none;">
+    <div class="toolbar" style="justify-content:space-between;">
+      <div>
+        <h3 id="shopBranchTitle">Pharmacy Dashboard</h3>
+        <p id="shopBranchMeta" class="meta"></p>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchShopTab('inventory', this)">Manage Store Stock & Prices</button>
+      <button class="tab-btn" onclick="switchShopTab('orders', this)">Incoming Patient Reservations</button>
+    </div>
+
+    <div id="shopStatus" class="status-msg"></div>
+
+    <div id="shop-inventory" class="section active">
+      <div id="shopInventoryList" class="grid"></div>
+    </div>
+
+    <div id="shop-orders" class="section">
+      <div id="shopOrdersList" class="grid"></div>
+    </div>
+  </div>
+
+  <!-- ==================== ADMIN CONTROL CENTER ==================== -->
+  <div id="view-admin" class="container admin-mode" style="display:none;">
+    <div class="stats-grid" id="adminStats"></div>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchAdminTab('users', this)">Customers & Shop Owners</button>
+      <button class="tab-btn" onclick="switchAdminTab('pharmacies', this)">Registered Pharmacies</button>
+      <button class="tab-btn" onclick="switchAdminTab('reservations', this)">All Reservations</button>
+      <button class="tab-btn" onclick="switchAdminTab('feedbacks', this)">User Feedback</button>
+    </div>
+
+    <div id="adminStatus" class="status-msg"></div>
+
+    <div id="admin-users" class="section active"><div id="adminUsersList" class="grid"></div></div>
+    <div id="admin-pharmacies" class="section"><div id="adminPharmaciesList" class="grid"></div></div>
+    <div id="admin-reservations" class="section"><div id="adminReservationsList" class="grid"></div></div>
+    <div id="admin-feedbacks" class="section"><div id="adminFeedbacksList" class="grid"></div></div>
+  </div>
+
+  <!-- RESERVATION MODAL -->
+  <div id="reserveModal" class="modal-backdrop">
+    <div class="modal">
+      <h3 style="margin-bottom:0.5rem;">Reserve Medicine (2-Hour Hold)</h3>
+      <p id="modalSummary" class="meta" style="margin-bottom:1rem;"></p>
+      <div class="form-group">
+        <label>Patient Name</label>
+        <input type="text" id="resName" />
+      </div>
+      <div class="form-group">
+        <label>Phone Number</label>
+        <input type="text" id="resPhone" />
+      </div>
+      <div class="form-group">
+        <label>Quantity</label>
+        <input type="number" id="resQty" value="1" min="1" max="10" />
+      </div>
+      <div style="display:flex; gap:0.5rem; justify-content:flex-end;">
+        <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+        <button class="btn" onclick="submitReservation()">Confirm Hold</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentUser = JSON.parse(localStorage.getItem('pharmalocate_user') || 'null');
+    let isGuest = false;
+    let selectedPharmacyId = '';
+    let selectedMedicineId = '';
+
+    function initApp() {
+      const header = document.getElementById('appHeader');
+      const nav = document.getElementById('navActions');
+      header.classList.remove('shop-mode', 'admin-mode');
+      document.getElementById('view-auth').style.display = 'none';
+      document.getElementById('view-user').style.display = 'none';
+      document.getElementById('view-shop').style.display = 'none';
+      document.getElementById('view-admin').style.display = 'none';
+
+      if (currentUser) {
+        if (currentUser.role === 'admin') {
+          header.classList.add('admin-mode');
+          document.getElementById('headerSubtitle').textContent = 'System Admin Portal — Manage Customers, Pharmacies & Feedback';
+          nav.innerHTML = `<span class="user-pill">Admin: ${currentUser.name}</span><button class="btn-header" onclick="logout()">Sign Out</button>`;
+          document.getElementById('view-admin').style.display = 'block';
+          loadAdminOverview();
+        } else if (currentUser.role === 'pharmacy') {
+          header.classList.add('shop-mode');
+          document.getElementById('headerSubtitle').textContent = 'Pharmacy Owner Portal — Manage store stock & customer pickups';
+          nav.innerHTML = `<span class="user-pill">Shop: ${currentUser.pharmacy ? currentUser.pharmacy.name : currentUser.name}</span><button class="btn-header" onclick="logout()">Sign Out</button>`;
+          document.getElementById('view-shop').style.display = 'block';
+          loadShopDashboard();
+        } else {
+          document.getElementById('headerSubtitle').textContent = 'Patient Portal — Search medicines, reserve & manage alerts';
+          nav.innerHTML = `<span class="user-pill">Hi, ${currentUser.name}</span><button class="btn-header" onclick="logout()">Sign Out</button>`;
+          document.getElementById('view-user').style.display = 'block';
+          searchMedicines();
+        }
+      } else if (isGuest) {
+        nav.innerHTML = `<span class="user-pill">Guest Mode</span><button class="btn-header" onclick="showAuth()">Sign In / Register</button>`;
+        document.getElementById('view-user').style.display = 'block';
+        searchMedicines();
+      } else {
+        nav.innerHTML = '';
+        document.getElementById('view-auth').style.display = 'block';
+      }
+    }
+
+    function toggleAuthMode(mode) {
+      document.getElementById('tabSignIn').classList.toggle('active', mode === 'login');
+      document.getElementById('tabSignUp').classList.toggle('active', mode === 'register');
+      document.getElementById('form-login').style.display = mode === 'login' ? 'block' : 'none';
+      document.getElementById('form-register').style.display = mode === 'register' ? 'block' : 'none';
+      document.getElementById('authStatus').style.display = 'none';
+    }
+
+    function togglePharmacyFields() {
+      const role = document.getElementById('regRole').value;
+      document.getElementById('pharmacyFields').style.display = role === 'pharmacy' ? 'block' : 'none';
+    }
+
+    function fillAdminDemo() {
+      document.getElementById('loginEmail').value = 'admin@pharmalocate.com';
+      document.getElementById('loginPassword').value = 'admin123';
+      handleLogin();
+    }
+
+    function showAuth() { isGuest = false; initApp(); }
+    function continueAsGuest() { isGuest = true; initApp(); }
+    function logout() {
+      localStorage.removeItem('pharmalocate_user');
+      currentUser = null;
+      isGuest = false;
+      initApp();
+    }
+
+    async function sendEmailOtp() {
+      const email = document.getElementById('regEmail').value.trim();
+      const statusEl = document.getElementById('authStatus');
+      if (!email) {
+        statusEl.className = 'status-msg err';
+        statusEl.textContent = 'Please enter your email address first.';
+        return;
+      }
+
+      const res = await fetch('/api/auth/send-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        statusEl.className = 'status-msg ok';
+        statusEl.textContent = `OTP sent! (Demo Code: ${data.demoOtp} — also logged in Terminal)`;
+      } else {
+        statusEl.className = 'status-msg err';
+        statusEl.textContent = data.error;
+      }
+    }
+
+    async function handleLogin() {
+      const email = document.getElementById('loginEmail').value.trim();
+      const password = document.getElementById('loginPassword').value;
+      const statusEl = document.getElementById('authStatus');
+
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        currentUser = data.user;
+        localStorage.setItem('pharmalocate_user', JSON.stringify(currentUser));
+        initApp();
+      } else {
+        statusEl.className = 'status-msg err';
+        statusEl.textContent = data.error;
+      }
+    }
+
+    async function handleRegister() {
+      const payload = {
+        role: document.getElementById('regRole').value,
+        name: document.getElementById('regName').value.trim(),
+        email: document.getElementById('regEmail').value.trim(),
+        otp: document.getElementById('regOtp').value.trim(),
+        phone: document.getElementById('regPhone').value.trim(),
+        password: document.getElementById('regPassword').value,
+        pharmacyName: document.getElementById('regPharmName').value.trim(),
+        licenseNumber: document.getElementById('regLicense').value.trim(),
+        address: document.getElementById('regAddress').value.trim()
+      };
+      const statusEl = document.getElementById('authStatus');
+
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (res.ok) {
+        currentUser = data.user;
+        localStorage.setItem('pharmalocate_user', JSON.stringify(currentUser));
+        initApp();
+      } else {
+        statusEl.className = 'status-msg err';
+        statusEl.textContent = data.error;
+      }
+    }
+
+    // -------- PATIENT PORTAL --------
+    function switchUserTab(tab, btn) {
+      if ((tab === 'my-reservations' || tab === 'reminders' || tab === 'feedback') && !currentUser) {
+        alert('Please sign in or create an account to access this feature.');
+        showAuth();
+        return;
+      }
+      document.querySelectorAll('#view-user .tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('#view-user .section').forEach(s => s.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('user-' + tab).classList.add('active');
+      if (tab === 'my-reservations') loadUserReservations();
+      if (tab === 'reminders') loadReminders();
+      if (tab === 'feedback') loadFeedbackTab();
+    }
+
+    async function searchMedicines() {
+      const q = document.getElementById('searchQuery').value.trim();
+      const radius = document.getElementById('radiusSelect').value;
+      const resultsEl = document.getElementById('searchResults');
+
+      let url = `/api/search?q=${encodeURIComponent(q)}`;
+      if (radius) url += `&lat=12.9756&lng=77.6066&radius=${radius}`;
+
+      const res = await fetch(url);
+      const data = await res.json();
+
+      if (!data.results || data.results.length === 0) {
+        resultsEl.innerHTML = '<p class="meta">No medicines found.</p>';
+        return;
+      }
+
+      resultsEl.innerHTML = data.results.map(item => `
+        <div class="card">
+          <div>
+            <span class="badge ${item.stockStatus}">${item.stockStatus.replace('_', ' ')}</span>
+            <h3 style="margin-top:0.4rem;">${item.medicine.brandName} <span class="meta">(${item.medicine.genericName} • ${item.medicine.strength})</span></h3>
+            <p style="font-weight:600; margin-top:0.35rem;">${item.pharmacy.name}</p>
+            <p class="meta">${item.pharmacy.address} • ${item.pharmacy.openingTime} – ${item.pharmacy.closingTime}</p>
+          </div>
+          <div style="text-align:right;">
+            <div class="price">₹${item.price.toFixed(2)}</div>
+            ${item.stockStatus !== 'out_of_stock'
+              ? `<button class="btn" onclick="openModal('${item.pharmacy._id}', '${item.medicine._id}', '${item.medicine.brandName}', '${item.pharmacy.name}')">Reserve</button>`
+              : `<button class="btn btn-secondary" disabled>Out of Stock</button>`}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function openModal(pharmacyId, medicineId, medName, pharmName) {
+      if (!currentUser) {
+        alert('Please sign in or create an account to reserve medicines.');
+        showAuth();
+        return;
+      }
+      selectedPharmacyId = pharmacyId;
+      selectedMedicineId = medicineId;
+      document.getElementById('modalSummary').textContent = `${medName} at ${pharmName}`;
+      document.getElementById('resName').value = currentUser.name;
+      document.getElementById('resPhone').value = currentUser.phone;
+      document.getElementById('reserveModal').classList.add('open');
+    }
+
+    function closeModal() { document.getElementById('reserveModal').classList.remove('open'); }
+
+    async function submitReservation() {
+      const patientName = document.getElementById('resName').value.trim();
+      const patientPhone = document.getElementById('resPhone').value.trim();
+      const quantity = parseInt(document.getElementById('resQty').value, 10) || 1;
+      const statusEl = document.getElementById('searchStatus');
+
+      const res = await fetch('/api/reservations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ patientName, patientPhone, pharmacyId: selectedPharmacyId, medicineId: selectedMedicineId, quantity })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        closeModal();
+        statusEl.className = 'status-msg ok';
+        statusEl.textContent = `Reserved! Hold expires at ${new Date(data.reservation.expiresAt).toLocaleTimeString()}.`;
+      } else {
+        alert(data.error);
+      }
+    }
+
+    async function loadUserReservations() {
+      const listEl = document.getElementById('userReservationsList');
+      const res = await fetch('/api/reservations');
+      const data = await res.json();
+      const mine = data.reservations.filter(r => r.patientPhone === currentUser.phone);
+
+      listEl.innerHTML = mine.length === 0
+        ? '<p class="meta">You have no reservations yet.</p>'
+        : mine.map(r => `
+          <div class="card">
+            <div>
+              <span class="badge ${r.status}">${r.status}</span>
+              <h3 style="margin-top:0.4rem;">${r.medicine ? r.medicine.brandName : 'Medicine'} (Qty: ${r.quantity})</h3>
+              <p class="meta">Pharmacy: ${r.pharmacy ? r.pharmacy.name : ''} • Expires: ${new Date(r.expiresAt).toLocaleTimeString()}</p>
+            </div>
+            <div>
+              ${(r.status === 'pending' || r.status === 'confirmed')
+                ? `<button class="btn btn-danger" onclick="updateOrderStatus('${r._id}', 'cancelled', 'user')">Cancel</button>`
+                : ''}
+            </div>
+          </div>
+        `).join('');
+    }
+
+    async function createReminder() {
+      const medicineName = document.getElementById('remMedicine').value.trim();
+      const type = document.getElementById('remType').value;
+      const remindAt = document.getElementById('remDate').value;
+      const statusEl = document.getElementById('reminderStatus');
+
+      const res = await fetch('/api/reminders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ patientName: currentUser.name, patientPhone: currentUser.phone, medicineName, type, remindAt })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        statusEl.className = 'status-msg ok';
+        statusEl.textContent = data.message;
+        loadReminders();
+      }
+    }
+
+    async function loadReminders() {
+      const listEl = document.getElementById('remindersList');
+      const res = await fetch('/api/reminders');
+      const data = await res.json();
+      const mine = data.reminders.filter(rem => rem.patientPhone === currentUser.phone);
+
+      listEl.innerHTML = mine.length === 0
+        ? '<p class="meta">No reminders scheduled for your account.</p>'
+        : mine.map(rem => `
+          <div class="card">
+            <div>
+              <span class="badge ${rem.status}">${rem.type} • ${rem.status}</span>
+              <h3 style="margin-top:0.4rem;">${rem.medicineName}</h3>
+              <p class="meta">Scheduled: ${new Date(rem.remindAt).toLocaleString()}</p>
+            </div>
+          </div>
+        `).join('');
+    }
+
+    async function loadFeedbackTab() {
+      const pharmRes = await fetch('/api/search/pharmacies');
+      const pharmData = await pharmRes.json();
+      const select = document.getElementById('fbPharmacy');
+      select.innerHTML = '<option value="">General Platform Feedback</option>' +
+        pharmData.pharmacies.map(p => `<option value="${p._id}">${p.name}</option>`).join('');
+
+      const fbRes = await fetch('/api/admin/feedback');
+      const fbData = await fbRes.json();
+      document.getElementById('publicFeedbackList').innerHTML = fbData.count === 0
+        ? '<p class="meta">No reviews submitted yet. Be the first!</p>'
+        : fbData.feedbacks.map(f => `
+          <div class="card">
+            <div>
+              <div class="stars">${'★'.repeat(f.rating)}${'☆'.repeat(5 - f.rating)}</div>
+              <p style="margin-top:0.35rem; font-weight:500;">"${f.comment}"</p>
+              <p class="meta">By ${f.patientName} • ${f.pharmacy ? f.pharmacy.name : 'PharmaLocate App'}</p>
+            </div>
+          </div>
+        `).join('');
+    }
+
+    async function submitFeedback() {
+      const pharmacyId = document.getElementById('fbPharmacy').value;
+      const rating = document.getElementById('fbRating').value;
+      const comment = document.getElementById('fbComment').value.trim();
+      const statusEl = document.getElementById('feedbackStatus');
+
+      if (!comment) {
+        statusEl.className = 'status-msg err';
+        statusEl.textContent = 'Please write a short comment before submitting.';
+        return;
+      }
+
+      const res = await fetch('/api/admin/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          patientName: currentUser.name,
+          patientEmail: currentUser.email,
+          pharmacyId: pharmacyId || null,
+          rating,
+          comment
+        })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        statusEl.className = 'status-msg ok';
+        statusEl.textContent = data.message;
+        document.getElementById('fbComment').value = '';
+        loadFeedbackTab();
+      }
+    }
+
+    // -------- PHARMACY OWNER PORTAL --------
+    function switchShopTab(tab, btn) {
+      document.querySelectorAll('#view-shop .tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('#view-shop .section').forEach(s => s.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('shop-' + tab).classList.add('active');
+      loadShopDashboard();
+    }
+
+    async function loadShopDashboard() {
+      if (!currentUser || !currentUser.pharmacy) return;
+      const pharmacy = currentUser.pharmacy;
+      document.getElementById('shopBranchTitle').textContent = pharmacy.name;
+      document.getElementById('shopBranchMeta').textContent = `${pharmacy.address} • License: ${pharmacy.licenseNumber}`;
+
+      const invRes = await fetch(`/api/inventory/pharmacy/${pharmacy._id}`);
+      const invData = await invRes.json();
+      document.getElementById('shopInventoryList').innerHTML = invData.stock.length === 0
+        ? '<p class="meta">No medicines listed in your store inventory yet.</p>'
+        : invData.stock.map(item => `
+          <div class="card">
+            <div>
+              <span class="badge ${item.stockStatus}">${item.stockStatus.replace('_', ' ')}</span>
+              <h3 style="margin-top:0.4rem;">${item.medicine.brandName} (${item.medicine.strength})</h3>
+              <p class="meta">${item.medicine.genericName}</p>
+            </div>
+            <div class="shop-controls">
+              <select id="status-${item._id}">
+                <option value="in_stock" ${item.stockStatus === 'in_stock' ? 'selected' : ''}>In Stock</option>
+                <option value="low_stock" ${item.stockStatus === 'low_stock' ? 'selected' : ''}>Low Stock</option>
+                <option value="out_of_stock" ${item.stockStatus === 'out_of_stock' ? 'selected' : ''}>Out of Stock</option>
+              </select>
+              <input type="number" step="0.5" id="price-${item._id}" value="${item.price}" style="width:90px;" />
+              <button class="btn btn-shop" onclick="saveStockItem('${item._id}')">Save</button>
+            </div>
+          </div>
+        `).join('');
+
+      const ordRes = await fetch('/api/reservations');
+      const ordData = await ordRes.json();
+      const myOrders = ordData.reservations.filter(r => r.pharmacy && r.pharmacy._id === pharmacy._id);
+      document.getElementById('shopOrdersList').innerHTML = myOrders.length === 0
+        ? '<p class="meta">No patient reservations for your branch yet.</p>'
+        : myOrders.map(r => `
+          <div class="card">
+            <div>
+              <span class="badge ${r.status}">${r.status}</span>
+              <h3 style="margin-top:0.4rem;">${r.medicine ? r.medicine.brandName : 'Medicine'} — Qty: ${r.quantity}</h3>
+              <p class="meta">Patient: ${r.patientName} (${r.patientPhone})</p>
+            </div>
+            <div class="shop-controls">
+              ${r.status === 'pending' ? `<button class="btn btn-shop" onclick="updateOrderStatus('${r._id}', 'confirmed', 'shop')">Confirm Ready</button>` : ''}
+              ${(r.status === 'pending' || r.status === 'confirmed') ? `<button class="btn" onclick="updateOrderStatus('${r._id}', 'picked_up', 'shop')">Mark Picked Up</button>` : ''}
+            </div>
+          </div>
+        `).join('');
+    }
+
+    async function saveStockItem(inventoryId) {
+      const stockStatus = document.getElementById(`status-${inventoryId}`).value;
+      const price = parseFloat(document.getElementById(`price-${inventoryId}`).value);
+      const statusEl = document.getElementById('shopStatus');
+
+      const res = await fetch(`/api/inventory/${inventoryId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stockStatus, price })
+      });
+      if (res.ok) {
+        statusEl.className = 'status-msg ok';
+        statusEl.textContent = 'Store inventory updated!';
+        loadShopDashboard();
+      }
+    }
+
+    async function updateOrderStatus(id, status, view) {
+      await fetch(`/api/reservations/${id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status })
+      });
+      if (view === 'shop') loadShopDashboard();
+      else loadUserReservations();
+    }
+
+    // -------- ADMIN CONTROL CENTER --------
+    function switchAdminTab(tab, btn) {
+      document.querySelectorAll('#view-admin .tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('#view-admin .section').forEach(s => s.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('admin-' + tab).classList.add('active');
+    }
+
+    async function loadAdminOverview() {
+      const res = await fetch('/api/admin/overview');
+      const data = await res.json();
+
+      document.getElementById('adminStats').innerHTML = `
+        <div class="stat-card"><h2>${data.stats.totalPatients}</h2><p>Customers</p></div>
+        <div class="stat-card"><h2>${data.stats.totalShopOwners}</h2><p>Shop Owners</p></div>
+        <div class="stat-card"><h2>${data.stats.totalPharmacies}</h2><p>Pharmacies</p></div>
+        <div class="stat-card"><h2>${data.stats.totalReservations}</h2><p>Reservations</p></div>
+        <div class="stat-card"><h2>${data.stats.totalFeedbacks}</h2><p>Reviews</p></div>
+      `;
+
+      document.getElementById('adminUsersList').innerHTML = data.users.length === 0
+        ? '<p class="meta">No registered users yet.</p>'
+        : data.users.map(u => `
+          <div class="card">
+            <div>
+              <span class="badge ${u.role}">${u.role}</span>
+              <h3 style="margin-top:0.35rem;">${u.name}</h3>
+              <p class="meta">${u.email} • Phone: ${u.phone} ${u.pharmacy ? `• Branch: ${u.pharmacy.name}` : ''}</p>
+            </div>
+            <button class="btn btn-danger" onclick="adminDeleteUser('${u._id}')">Remove Account</button>
+          </div>
+        `).join('');
+
+      document.getElementById('adminPharmaciesList').innerHTML = data.pharmacies.map(p => `
+        <div class="card">
+          <div>
+            <h3>${p.name}</h3>
+            <p class="meta">${p.address} • License: ${p.licenseNumber} • Phone: ${p.phone}</p>
+          </div>
+          <button class="btn btn-danger" onclick="adminDeletePharmacy('${p._id}')">Delete Pharmacy</button>
+        </div>
+      `).join('');
+
+      document.getElementById('adminReservationsList').innerHTML = data.reservations.length === 0
+        ? '<p class="meta">No reservations recorded.</p>'
+        : data.reservations.map(r => `
+          <div class="card">
+            <div>
+              <span class="badge ${r.status}">${r.status}</span>
+              <h3 style="margin-top:0.35rem;">${r.medicine ? r.medicine.brandName : 'Medicine'} (Qty: ${r.quantity})</h3>
+              <p class="meta">Patient: ${r.patientName} (${r.patientPhone}) • Pharmacy: ${r.pharmacy ? r.pharmacy.name : ''}</p>
+            </div>
+          </div>
+        `).join('');
+
+      document.getElementById('adminFeedbacksList').innerHTML = data.feedbacks.length === 0
+        ? '<p class="meta">No feedback submitted yet.</p>'
+        : data.feedbacks.map(f => `
+          <div class="card">
+            <div>
+              <div class="stars">${'★'.repeat(f.rating)}${'☆'.repeat(5 - f.rating)}</div>
+              <p style="margin-top:0.35rem;">"${f.comment}"</p>
+              <p class="meta">From: ${f.patientName} (${f.patientEmail}) • Target: ${f.pharmacy ? f.pharmacy.name : 'General Platform'}</p>
+            </div>
+          </div>
+        `).join('');
+    }
+
+    async function adminDeleteUser(userId) {
+      if (!confirm('Remove this user account from the database?')) return;
+      await fetch(`/api/admin/users/${userId}`, { method: 'DELETE' });
+      loadAdminOverview();
+    }
+
+    async function adminDeletePharmacy(pharmacyId) {
+      if (!confirm('Delete this pharmacy and its inventory from MongoDB?')) return;
+      await fetch(`/api/admin/pharmacies/${pharmacyId}`, { method: 'DELETE' });
+      loadAdminOverview();
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
