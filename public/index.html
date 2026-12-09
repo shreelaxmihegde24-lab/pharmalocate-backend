@@ -558,6 +558,7 @@
         const expTime = new Date(r.expiresAt).toLocaleTimeString();
         statusEl.className = 'status-msg ok';
         statusEl.textContent = `Reserved! Pickup Code: ${code} • Hold expires at ${expTime}.`;
+        if (typeof loadReminders === 'function') loadReminders();
         alert(`PICKUP ALERT — Reservation Confirmed!\n\nPickup Code: ${code}\nMedicine: ${medTitle} (Qty: ${r.quantity})\nPharmacy: ${pharmTitle}\nValid Until: ${expTime}\n\nShow this code at the pharmacy counter for pickup.`);
       } else {
         alert(data.error);

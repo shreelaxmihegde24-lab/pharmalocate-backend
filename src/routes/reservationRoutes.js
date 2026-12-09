@@ -2,8 +2,9 @@ const express = require('express');
 const router = express.Router();
 const Reservation = require('../models/Reservation');
 const Inventory = require('../models/Inventory');
+const Reminder = require('../models/Reminder');
 
-// POST /api/reservations - Create a new medicine reservation
+// POST /api/reservations - Create a new medicine reservation + automatic pickup alert
 router.post('/', async (req, res) => {
   try {
     const { patientName, patientPhone, pharmacyId, medicineId, quantity = 1 } = req.body;
@@ -35,6 +36,20 @@ router.post('/', async (req, res) => {
     const populatedReservation = await Reservation.findById(reservation._id)
       .populate('pharmacy', 'name address phone')
       .populate('medicine', 'brandName genericName strength');
+
+    const medLabel = populatedReservation.medicine
+      ? `${populatedReservation.medicine.brandName} (Code: ${pickupCode})`
+      : `Reserved Medicine (Code: ${pickupCode})`;
+    const pharmLabel = populatedReservation.pharmacy ? populatedReservation.pharmacy.name : 'Pharmacy';
+
+    await Reminder.create({
+      patientName,
+      patientPhone,
+      medicineName: medLabel,
+      type: 'pickup',
+      remindAt: reservation.expiresAt,
+      notes: `Pickup from ${pharmLabel} before hold expires. Pickup Code: ${pickupCode}`
+    });
 
     res.status(201).json({
       message: `Medicine reserved successfully! Pickup Code: ${pickupCode}`,
