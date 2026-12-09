@@ -2,6 +2,24 @@ const express = require('express');
 const router = express.Router();
 const User = require('../models/User');
 const Pharmacy = require('../models/Pharmacy');
+const Medicine = require('../models/Medicine');
+const Inventory = require('../models/Inventory');
+
+async function seedShopInventory(pharmacyId) {
+  const existingCount = await Inventory.countDocuments({ pharmacy: pharmacyId });
+  if (existingCount > 0) return;
+
+  const medicines = await Medicine.find();
+  if (medicines.length === 0) return;
+
+  const items = medicines.map((med, idx) => ({
+    pharmacy: pharmacyId,
+    medicine: med._id,
+    stockStatus: 'in_stock',
+    price: 45 + (idx * 15)
+  }));
+  await Inventory.insertMany(items);
+}
 
 router.post('/register', async (req, res) => {
   try {
@@ -11,6 +29,11 @@ router.post('/register', async (req, res) => {
 
     if (!name || !normalizedEmail || !normalizedPhone || !password) {
       const msg = 'Name, email, phone number, and password are required.';
+      return res.status(400).json({ message: msg, error: msg });
+    }
+
+    if (!normalizedEmail.includes('@') || !normalizedEmail.includes('.')) {
+      const msg = 'Please enter a valid email address (e.g., name@gmail.com).';
       return res.status(400).json({ message: msg, error: msg });
     }
 
@@ -26,9 +49,9 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({ message: msg, error: msg });
     }
 
-    let pharmacyId = null;
+    let pharmacyDoc = null;
     if (role === 'pharmacy') {
-      const branch = await Pharmacy.create({
+      pharmacyDoc = await Pharmacy.create({
         name: (pharmacyName || name).trim(),
         licenseNumber: (licenseNumber || `LIC-${Date.now()}`).trim(),
         address: (address || 'Bengaluru').trim(),
@@ -38,7 +61,7 @@ router.post('/register', async (req, res) => {
           coordinates: [77.5946, 12.9716]
         }
       });
-      pharmacyId = branch._id;
+      await seedShopInventory(pharmacyDoc._id);
     }
 
     const user = await User.create({
@@ -47,7 +70,7 @@ router.post('/register', async (req, res) => {
       phone: normalizedPhone,
       passwordHash: password,
       role: role || 'patient',
-      pharmacy: pharmacyId,
+      pharmacy: pharmacyDoc ? pharmacyDoc._id : null,
     });
 
     res.status(201).json({
@@ -58,13 +81,21 @@ router.post('/register', async (req, res) => {
         email: user.email,
         role: user.role,
         phone: user.phone,
-        pharmacy: user.pharmacy,
+        pharmacy: pharmacyDoc
+          ? {
+              _id: pharmacyDoc._id,
+              name: pharmacyDoc.name,
+              licenseNumber: pharmacyDoc.licenseNumber,
+              address: pharmacyDoc.address,
+              phone: pharmacyDoc.phone
+            }
+          : null,
       },
     });
   } catch (error) {
     console.error('Register Error:', error);
     const msg = error.code === 11000
-      ? 'An account with this email ID or phone number already exists.'
+      ? 'An account with this email ID, phone number, or license number already exists.'
       : (error.message || 'Registration failed');
     res.status(400).json({ message: msg, error: msg });
   }
@@ -82,10 +113,14 @@ router.post('/login', async (req, res) => {
       });
     }
 
-    const user = await User.findOne({ email, passwordHash: password });
+    const user = await User.findOne({ email, passwordHash: password }).populate('pharmacy');
     if (!user) {
       const msg = 'Invalid email or password.';
       return res.status(401).json({ message: msg, error: msg });
+    }
+
+    if (user.role === 'pharmacy' && user.pharmacy) {
+      await seedShopInventory(user.pharmacy._id);
     }
 
     res.json({
@@ -96,7 +131,7 @@ router.post('/login', async (req, res) => {
         email: user.email,
         role: user.role,
         phone: user.phone,
-        pharmacy: user.pharmacy,
+        pharmacy: user.pharmacy || null,
       },
     });
   } catch (error) {
