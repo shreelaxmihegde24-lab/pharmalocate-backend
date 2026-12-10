@@ -15,6 +15,10 @@ const reservationSchema = new mongoose.Schema({
     enum: ['pending', 'confirmed', 'picked_up', 'cancelled', 'expired'],
     default: 'pending'
   },
+  pickedUpAt: {
+    type: Date,
+    default: null
+  },
   expiresAt: {
     type: Date,
     default: () => new Date(Date.now() + 2 * 60 * 60 * 1000)

@@ -80,9 +80,14 @@ router.patch('/:id/status', async (req, res) => {
       return res.status(400).json({ error: `Invalid status. Use one of: ${allowedStatuses.join(', ')}` });
     }
 
+    const updatePayload = { status };
+    if (status === 'picked_up') {
+      updatePayload.pickedUpAt = new Date();
+    }
+
     const updatedReservation = await Reservation.findByIdAndUpdate(
       req.params.id,
-      { status },
+      updatePayload,
       { new: true }
     )
       .populate('pharmacy', 'name address')

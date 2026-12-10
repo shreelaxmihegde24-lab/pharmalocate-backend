@@ -267,6 +267,8 @@
       <button class="btn btn-shop" onclick="loadShopDashboard()">Refresh Orders & Stock</button>
     </div>
 
+    <div class="stats-grid" id="shopSalesStats" style="margin-bottom:1.25rem;"></div>
+
     <div class="tabs">
       <button class="tab-btn active" onclick="switchShopTab('inventory', this)">Manage Store Stock & Prices</button>
       <button class="tab-btn" onclick="switchShopTab('orders', this)">Incoming Patient Reservations</button>
@@ -351,6 +353,10 @@
 
   <script>
     let currentUser = JSON.parse(localStorage.getItem('pharmalocate_user') || 'null');
+    if (currentUser && currentUser.role === 'admin') {
+      localStorage.removeItem('pharmalocate_user');
+      currentUser = null;
+    }
     let isGuest = false;
     let selectedPharmacyId = '';
     let selectedMedicineId = '';
@@ -407,9 +413,14 @@
     }
 
     function fillAdminDemo() {
+      toggleAuthMode('login');
       document.getElementById('loginEmail').value = 'admin@pharmalocate.com';
-      document.getElementById('loginPassword').value = 'admin123';
-      handleLogin();
+      const pwdInput = document.getElementById('loginPassword');
+      pwdInput.value = '';
+      pwdInput.focus();
+      const statusEl = document.getElementById('authStatus');
+      statusEl.className = 'status-msg ok';
+      statusEl.textContent = 'Enter the Admin Password and click Sign In to access the Admin Control Center.';
     }
 
     function showAuth() { isGuest = false; initApp(); }
@@ -608,7 +619,11 @@
               }</span>
               <span class="badge in_stock" style="margin-left:0.4rem;">Pickup Code: ${r.pickupCode || 'N/A'}</span>
               <h3 style="margin-top:0.4rem;">${r.medicine ? r.medicine.brandName : 'Medicine'} (Qty: ${r.quantity})</h3>
-              <p class="meta">Pharmacy: ${r.pharmacy ? r.pharmacy.name : ''} • Expires: ${new Date(r.expiresAt).toLocaleTimeString()}</p>
+              <p class="meta">Pharmacy: ${r.pharmacy ? r.pharmacy.name : ''} • ${
+                r.status === 'picked_up'
+                  ? `Collected on: ${new Date(r.pickedUpAt || r.updatedAt).toLocaleString()}`
+                  : `Expires: ${new Date(r.expiresAt).toLocaleTimeString()}`
+              }</p>
               <p class="meta" style="color:#b45309; font-weight:600; margin-top:0.25rem;">⚠️ Prescription is mandatory for pickup</p>
             </div>
             <div>
@@ -758,15 +773,31 @@
       const ordRes = await fetch('/api/reservations');
       const ordData = await ordRes.json();
       const myOrders = ordData.reservations.filter(r => r.pharmacy && String(r.pharmacy._id || r.pharmacy) === String(pharmacy._id));
+      const pickedUpOrders = myOrders.filter(r => r.status === 'picked_up');
+      const totalUnitsSold = pickedUpOrders.reduce((sum, r) => sum + (Number(r.quantity) || 1), 0);
+      const pendingCount = myOrders.filter(r => r.status === 'pending').length;
+
+      const salesStatsEl = document.getElementById('shopSalesStats');
+      if (salesStatsEl) {
+        salesStatsEl.innerHTML = `
+          <div class="stat-card"><h2 style="color:var(--shop);">${pickedUpOrders.length}</h2><p>Completed Orders (Picked Up)</p></div>
+          <div class="stat-card"><h2 style="color:var(--green);">${totalUnitsSold}</h2><p>Total Products / Units Sold</p></div>
+          <div class="stat-card"><h2 style="color:var(--amber);">${pendingCount}</h2><p>Pending Approval Requests</p></div>
+        `;
+      }
+
       document.getElementById('shopOrdersList').innerHTML = myOrders.length === 0
         ? '<p class="meta">No patient reservations for your branch yet.</p>'
         : myOrders.map(r => `
           <div class="card">
             <div>
-              <span class="badge ${r.status}">${r.status}</span>
+              <span class="badge ${r.status}">${r.status === 'picked_up' ? 'Picked Up / Sold' : r.status}</span>
               <span class="badge in_stock" style="margin-left:0.4rem;">Code: ${r.pickupCode || 'N/A'}</span>
               <h3 style="margin-top:0.4rem;">${r.medicine ? r.medicine.brandName : 'Medicine'} — Qty: ${r.quantity}</h3>
               <p class="meta">Patient: ${r.patientName} (${r.patientPhone})</p>
+              ${r.status === 'picked_up'
+                ? `<p class="meta" style="color:var(--green); font-weight:600; margin-top:0.25rem;">✓ Collected by Patient on: ${new Date(r.pickedUpAt || r.updatedAt).toLocaleString()}</p>`
+                : `<p class="meta">Requested at: ${new Date(r.createdAt).toLocaleString()}</p>`}
             </div>
             <div class="shop-controls">
               ${r.status === 'pending' ? `
