@@ -211,6 +211,16 @@
 
     <!-- REMINDERS TAB -->
     <div id="user-reminders" class="section">
+      <div class="toolbar" style="justify-content:space-between; background:#eff6ff; border-color:#bfdbfe;">
+        <div>
+          <strong style="color:#1e40af;">Device & Lock-Screen Alerts</strong>
+          <p class="meta" id="notifPermStatus">Enable system notifications to get desktop/mobile alerts outside this page.</p>
+        </div>
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+          <button class="btn btn-shop" onclick="enableDeviceNotifications()">Enable Device Notifications</button>
+          <button class="btn btn-secondary" onclick="sendTestDeviceNotification()">Test Alert</button>
+        </div>
+      </div>
       <div class="toolbar">
         <input type="text" id="remMedicine" placeholder="Medicine Name (e.g., Dolo 650)" />
         <select id="remType">
@@ -654,7 +664,125 @@
       }
     }
 
+    function updateNotifStatusLabel() {
+      const el = document.getElementById('notifPermStatus');
+      if (!el) return;
+      if (!('Notification' in window)) {
+        el.textContent = 'Browser notifications are unsupported here — use "Add to Calendar (.ics)" on any reminder below.';
+      } else if (Notification.permission === 'granted') {
+        el.textContent = '✓ Device notifications are ACTIVE — pickup approvals and due reminders will pop up on your screen.';
+        el.style.color = '#166534';
+      } else if (Notification.permission === 'denied') {
+        el.textContent = 'Notifications are blocked in browser settings — allow notifications for this site or use "Add to Calendar (.ics)".';
+        el.style.color = '#b91c1c';
+      } else {
+        el.textContent = 'Click "Enable Device Notifications" to receive system pop-up alerts outside this webpage.';
+      }
+    }
+
+    async function enableDeviceNotifications() {
+      if (!('Notification' in window)) {
+        alert('This browser does not support pop-up notifications. Use the "Add to Calendar (.ics)" button on any reminder instead.');
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      updateNotifStatusLabel();
+      if (perm === 'granted') {
+        triggerSystemNotification('PharmaLocate Alerts Enabled', 'You will now receive device notifications when a pharmacy accepts your order or a refill is due.');
+      }
+    }
+
+    function sendTestDeviceNotification() {
+      if (!('Notification' in window) || Notification.permission !== 'granted') {
+        enableDeviceNotifications();
+        return;
+      }
+      triggerSystemNotification('PharmaLocate Pickup & Refill Alert', 'Sample device notification: Your medicine reminder works outside the browser!');
+    }
+
+    function triggerSystemNotification(title, body) {
+      try {
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification(title, { body });
+        }
+      } catch (e) {
+        console.warn('Notification display error:', e);
+      }
+    }
+
+    function downloadCalendarReminder(title, startIso, description) {
+      const start = new Date(startIso);
+      const end = new Date(start.getTime() + 30 * 60 * 1000);
+      const fmt = d => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+      const ics = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//PharmaLocate//Medicine Reminder//EN',
+        'BEGIN:VEVENT',
+        `UID:pharmalocate-${Date.now()}@pharmalocate.com`,
+        `DTSTAMP:${fmt(new Date())}`,
+        `DTSTART:${fmt(start)}`,
+        `DTEND:${fmt(end)}`,
+        `SUMMARY:PharmaLocate: ${title}`,
+        `DESCRIPTION:${(description || 'Medicine pickup / refill reminder from PharmaLocate').replace(/\n/g, ' ')}`,
+        'BEGIN:VALARM',
+        'TRIGGER:-PT15M',
+        'ACTION:DISPLAY',
+        `DESCRIPTION:PharmaLocate Reminder: ${title}`,
+        'END:VALARM',
+        'END:VEVENT',
+        'END:VCALENDAR'
+      ].join('\r\n');
+
+      const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'pharmalocate-reminder.ics';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    async function checkAndNotifyPatientReminders() {
+      if (!currentUser || currentUser.role !== 'patient') return;
+      try {
+        const res = await fetch('/api/reminders');
+        const data = await res.json();
+        const mine = (data.reminders || []).filter(rem => rem.patientPhone === currentUser.phone);
+        const notifiedIds = JSON.parse(localStorage.getItem('pharmalocate_notified_ids') || '[]');
+        const now = Date.now();
+        let changed = false;
+
+        for (const rem of mine) {
+          const isPickupReady = rem.type === 'pickup';
+          const isDueNow = new Date(rem.remindAt).getTime() <= now;
+          if ((isPickupReady || isDueNow) && !notifiedIds.includes(rem._id)) {
+            const heading = isPickupReady
+              ? 'Pharmacy Accepted Your Reservation!'
+              : `Medicine ${rem.type.toUpperCase()} Reminder Due`;
+            const msg = `${rem.medicineName} — ${rem.notes || ('Scheduled: ' + new Date(rem.remindAt).toLocaleString())}`;
+            triggerSystemNotification(heading, msg);
+            notifiedIds.push(rem._id);
+            changed = true;
+          }
+        }
+
+        if (changed) {
+          localStorage.setItem('pharmalocate_notified_ids', JSON.stringify(notifiedIds));
+        }
+      } catch (err) {
+        console.warn('Reminder poll skipped:', err);
+      }
+    }
+
+    setInterval(() => {
+      checkAndNotifyPatientReminders();
+    }, 15000);
+
     async function loadReminders() {
+      updateNotifStatusLabel();
       const listEl = document.getElementById('remindersList');
       const res = await fetch('/api/reminders');
       const data = await res.json();
@@ -668,9 +796,15 @@
               <span class="badge ${rem.status}">${rem.type} • ${rem.status}</span>
               <h3 style="margin-top:0.4rem;">${rem.medicineName}</h3>
               <p class="meta">Scheduled: ${new Date(rem.remindAt).toLocaleString()}</p>
+              ${rem.notes ? `<p class="meta" style="margin-top:0.2rem;">${rem.notes}</p>` : ''}
+            </div>
+            <div>
+              <button class="btn btn-secondary" style="font-size:0.82rem;" onclick="downloadCalendarReminder('${rem.medicineName.replace(/'/g, "\\'")}', '${rem.remindAt}', '${(rem.notes || '').replace(/'/g, "\\'")}')">Add to Calendar (.ics)</button>
             </div>
           </div>
         `).join('');
+
+      checkAndNotifyPatientReminders();
     }
 
     async function loadFeedbackTab() {
