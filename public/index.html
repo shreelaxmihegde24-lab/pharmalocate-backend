@@ -217,7 +217,7 @@
           <p class="meta" id="notifPermStatus">Enable system notifications to get desktop/mobile alerts outside this page.</p>
         </div>
         <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-          <button class="btn btn-shop" onclick="enableDeviceNotifications()">Enable Device Notifications</button>
+          <button class="btn btn-shop" id="btnEnableNotif" onclick="enableDeviceNotifications()">Enable Device Notifications</button>
           <button class="btn btn-secondary" onclick="sendTestDeviceNotification()">Test Alert</button>
         </div>
       </div>
@@ -666,17 +666,22 @@
 
     function updateNotifStatusLabel() {
       const el = document.getElementById('notifPermStatus');
+      const btn = document.getElementById('btnEnableNotif');
       if (!el) return;
       if (!('Notification' in window)) {
         el.textContent = 'Browser notifications are unsupported here — use "Add to Calendar (.ics)" on any reminder below.';
+        if (btn) btn.style.display = 'none';
       } else if (Notification.permission === 'granted') {
         el.textContent = '✓ Device notifications are ACTIVE — pickup approvals and due reminders will pop up on your screen.';
         el.style.color = '#166534';
+        if (btn) btn.style.display = 'none';
       } else if (Notification.permission === 'denied') {
         el.textContent = 'Notifications are blocked in browser settings — allow notifications for this site or use "Add to Calendar (.ics)".';
         el.style.color = '#b91c1c';
+        if (btn) btn.style.display = 'inline-block';
       } else {
         el.textContent = 'Click "Enable Device Notifications" to receive system pop-up alerts outside this webpage.';
+        if (btn) btn.style.display = 'inline-block';
       }
     }
 
