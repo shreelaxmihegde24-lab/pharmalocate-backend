@@ -540,7 +540,7 @@
           <div style="text-align:right;">
             <div class="price">₹${item.price.toFixed(2)}</div>
             ${item.stockStatus !== 'out_of_stock'
-              ? `<button class="btn" onclick="openModal('${item.pharmacy._id}', '${item.medicine._id}', '${item.medicine.brandName}', '${item.pharmacy.name}')">Reserve</button>`
+              ? `<button class="btn" onclick="openModal('${item.pharmacy._id}', '${item.medicine._id}', '${item.medicine.brandName.replace(/'/g, "\\'").replace(/"/g, '&quot;')}', '${item.pharmacy.name.replace(/'/g, "\\'").replace(/"/g, '&quot;')}')">Reserve</button>`
               : `<button class="btn btn-secondary" disabled>Out of Stock</button>`}
           </div>
         </div>
