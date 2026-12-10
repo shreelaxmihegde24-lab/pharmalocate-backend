@@ -3,6 +3,7 @@ const router = express.Router();
 const Reservation = require('../models/Reservation');
 const Inventory = require('../models/Inventory');
 const Reminder = require('../models/Reminder');
+const User = require('../models/User');
 
 // POST /api/reservations - Create a pending medicine reservation (requires pharmacy owner acceptance)
 router.post('/', async (req, res) => {
@@ -20,6 +21,11 @@ router.post('/', async (req, res) => {
 
     if (!inventoryItem || inventoryItem.stockStatus === 'out_of_stock') {
       return res.status(400).json({ error: 'Selected medicine is currently out of stock at this pharmacy.' });
+    }
+
+    const shopOwner = await User.findOne({ pharmacy: pharmacyId, role: 'pharmacy' });
+    if (!shopOwner) {
+      return res.status(400).json({ error: 'This pharmacy does not have an active owner account to approve reservations yet.' });
     }
 
     const pickupCode = `PL-${Math.floor(1000 + Math.random() * 9000)}`;

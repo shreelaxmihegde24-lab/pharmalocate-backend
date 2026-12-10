@@ -713,6 +713,11 @@
     }
 
     // -------- PHARMACY OWNER PORTAL --------
+    setInterval(() => {
+      if (typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'pharmacy') {
+        loadShopDashboard();
+      }
+    }, 10000);
     function switchShopTab(tab, btn) {
       document.querySelectorAll('#view-shop .tab-btn').forEach(b => b.classList.remove('active'));
       document.querySelectorAll('#view-shop .section').forEach(s => s.classList.remove('active'));
